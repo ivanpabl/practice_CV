@@ -1,0 +1,95 @@
+name: Autograding Tests
+'on':
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  run-autograding-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Установка зависимостей
+        run: |
+          echo "ee49dad682fbfbaf9a63a7dd0628a04e690259180546dab376a1dd146477f9c6  vendor/cv_camera_service-1.0.0-py3-none-any.whl" | sha256sum -c -
+          python -m pip install -r requirements.txt vendor/cv_camera_service-1.0.0-py3-none-any.whl
+      - name: Проверка стенда до оценивания
+        run: python -I -m cv_camera_service -- python -m tests.test_container
+
+      - id: adapter
+        name: Адаптер детектора и пустой кадр (2/10)
+        uses: https://gitverse.ru/actions/autograding-command-grader@v2
+        with:
+          test-name: Адаптер детектора и пустой кадр
+          command: python -m pytest -q tests/test_adapter.py
+          timeout: 1
+          max-score: 2
+
+      - id: filter
+        name: Отбор по классу и порогу уверенности (2/10)
+        uses: https://gitverse.ru/actions/autograding-command-grader@v2
+        with:
+          test-name: Отбор по классу и порогу уверенности
+          command: python -m pytest -q tests/test_filter.py
+          timeout: 1
+          max-score: 2
+
+      - id: stream
+        name: Потоковая передача и метаданные (1/10)
+        uses: https://gitverse.ru/actions/autograding-command-grader@v2
+        with:
+          test-name: Потоковая передача и метаданные
+          command: python -m pytest -q tests/test_stream.py
+          timeout: 2
+          max-score: 1
+
+      - id: failures
+        name: Недоступная камера, обрывы и отключение клиента (1/10)
+        uses: https://gitverse.ru/actions/autograding-command-grader@v2
+        with:
+          test-name: Недоступная камера, обрывы и отключение клиента
+          command: python -m pytest -q tests/test_failures.py
+          timeout: 2
+          max-score: 1
+
+      - id: service
+        name: Аналитика на управляемом потоке (2/10)
+        uses: https://gitverse.ru/actions/autograding-command-grader@v2
+        with:
+          test-name: Аналитика на управляемом потоке
+          command: python -m pytest -q tests/test_service.py
+          timeout: 1
+          max-score: 2
+
+      - id: container
+        name: Сервис с преподавательской камерой (2/10)
+        uses: https://gitverse.ru/actions/autograding-command-grader@v2
+        with:
+          test-name: Сервис с преподавательской камерой
+          command: python -I -m cv_camera_service -- python -m pytest -q tests/test_container.py
+          timeout: 1
+          max-score: 2
+
+      - name: Повторная проверка стенда перед отчётом
+        run: python -I -m cv_camera_service -- python -m tests.test_container
+      - name: Autograding Reporter
+        uses: https://gitverse.ru/actions/autograding-grading-reporter@v2
+        env:
+          ADAPTER_RESULTS: ${{ steps.adapter.outputs.result }}
+          FILTER_RESULTS: ${{ steps.filter.outputs.result }}
+          STREAM_RESULTS: ${{ steps.stream.outputs.result }}
+          FAILURES_RESULTS: ${{ steps.failures.outputs.result }}
+          SERVICE_RESULTS: ${{ steps.service.outputs.result }}
+          CONTAINER_RESULTS: ${{ steps.container.outputs.result }}
+        with:
+          runners: adapter,filter,stream,failures,service,container

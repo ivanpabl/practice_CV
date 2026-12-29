@@ -1,0 +1,10 @@
+__pycache__/
+.venv/
+.pytest_cache/
+.env
+data/
+*.pt
+*.pth
+*.ndjson
+demo_output/
+.ipynb_checkpoints/
